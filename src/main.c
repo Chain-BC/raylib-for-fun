@@ -1,13 +1,14 @@
 #include "raylib.h"
 #include "raymath.h"
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-
 
 #include "resource_dir.h"	// utility header for SearchAndSetResourceDir
 
 #define MAX_GRID_CELLS 25
+#define MAX_SNAKE_SIZE MAX_GRID_CELLS * MAX_GRID_CELLS
 
 // Types and Structures Definition
 typedef enum GameScreen {LOGO = 0, TITLE, GAMEPLAY, GAMEOVER} GameScreen;
@@ -19,30 +20,18 @@ typedef struct {
 } Point;
 
 typedef struct {
-	Point cell;
-	Color color;
-	int size;
-} PlayerData;
+	Point segments[MAX_SNAKE_SIZE];
+	int length;
+	int segmentSize;
+	Color headColor;
+	Color bodyColor;
+} Snake;
 
 typedef struct {
 	Point cell;
 	Color color;
 	int size;
 } FruitData;
-
-typedef struct {
-	size_t size;
-	size_t capacity;
-	PlayerData* array;
-} snake_array;
-
-// function prototypes
-void InitSnakeArray(snake_array** arr_ptr);
-void FreeSnakeArray(snake_array* container);
-
-void InsertSegment(snake_array* container, PlayerData data);
-void UpdateSegment(snake_array* container, int index, PlayerData data);
-PlayerData GetSegment(snake_array* container, int index);
 
 int main ()
 {
@@ -64,10 +53,9 @@ int main ()
 	const int screenWidth = GetScreenWidth();
 	const int screenHeight = GetScreenHeight();
 
-	int miniScreenSize = screenHeight;
-	int miniScreenStartX = screenWidth/2 - miniScreenSize/2;
-	int miniScreenStartY = screenHeight/2 - miniScreenSize/2;
-	const int gridCellSize = miniScreenSize / MAX_GRID_CELLS;
+	int miniScreenStartX = screenWidth/2 - screenHeight/2;
+	int miniScreenStartY = screenHeight/2 - screenHeight/2;
+	const int gridCellSize = screenHeight / MAX_GRID_CELLS;
 
 	GameScreen currentScreen = LOGO;
 	int frameCount = 0;
@@ -75,14 +63,12 @@ int main ()
 	float frameTimeCount = 0;
 
 	// For the "snake"
-	PlayerData player = { 0 };
-	player.cell = (Point){ 2, 2 };
-	player.color = GREEN;
-	player.size = gridCellSize;
-
-	snake_array* snakeSegments;
-	InitSnakeArray(&snakeSegments);
-	InsertSegment(snakeSegments, player);
+	Snake player = { 0 };
+	player.segments[0] = (Point){ 2, 2 };
+	player.headColor = DARKGREEN;
+	player.bodyColor = GREEN;
+	player.segmentSize = gridCellSize;
+	player.length = 1;
 
 	const float speed = 10.0f; // in frames per cell
 	float speedVariable = 0.0f; // subtracted from speed to make the snake go faster over time
@@ -173,16 +159,14 @@ int main ()
 			// For handling new position of the head segment
 			float moveInterval = Clamp(speed - speedVariable, 2.0f, speed);
 			if (frameTimeCount >= moveInterval) {
-				PlayerData snakeHead = GetSegment(snakeSegments, 0);
 
 				// Check if the player has eaten the fruit
-				if (snakeHead.cell.x == fruit.cell.x && snakeHead.cell.y == fruit.cell.y)
+				if (player.segments[0].x == fruit.cell.x && player.segments[0].y == fruit.cell.y)
 				{
 					// Necessary so the fruit doesn't spawn on the snake
-					for (int i = 0; i < snakeSegments->size; i++)
+					for (int i = 0; i < player.length; i++)
 					{
-						PlayerData segment = GetSegment(snakeSegments, i);
-						if (segment.cell.x == fruit.cell.x && segment.cell.y == fruit.cell.y)
+						if (player.segments[i].x == fruit.cell.x && player.segments[i].y == fruit.cell.y)
 						{
 							fruit.cell.x = GetRandomValue(0, MAX_GRID_CELLS - 1);
 							fruit.cell.y = GetRandomValue(0, MAX_GRID_CELLS - 1);
@@ -192,40 +176,34 @@ int main ()
 					speedVariable += 0.15f;
 	
 					// Add a new segment to the snake
-					PlayerData newSegment = { 0 };
-					newSegment.cell = (Point){ snakeHead.cell.x, snakeHead.cell.y };
-					newSegment.color = GREEN;
-					newSegment.size = gridCellSize;
-					InsertSegment(snakeSegments, newSegment);
+					player.segments[player.length] = (Point){ player.segments[player.length - 1].x, player.segments[player.length - 1].y };
+					player.length++;
+
 				}
 
 				// Move the snake segments in reverse order to avoid overwriting positions (before moving the head)
-				for (int i = snakeSegments->size - 1; i > 0; i--)
+				for (int i = player.length - 1; i > 0; i--)
 				{
-					PlayerData prevSegment = GetSegment(snakeSegments, i - 1);
-					UpdateSegment(snakeSegments, i, prevSegment);
+					player.segments[i] = player.segments[i - 1];
 				}
 
 				// Move the head segment based on the last direction
 				if (lastDirection == RIGHT || lastDirection == LEFT)
 				{
-					snakeHead.cell.x += movingDirection;
+					player.segments[0].x += movingDirection;
 					frameTimeCount = 0;
 				}
 				if (lastDirection == UP || lastDirection == DOWN)
 				{
-					snakeHead.cell.y += movingDirection;
+					player.segments[0].y += movingDirection;
 					frameTimeCount = 0;
 				}
 
 				// No deaths yet
-				if (snakeHead.cell.x < 0) snakeHead.cell.x = 0;
-				else if (snakeHead.cell.x >= MAX_GRID_CELLS) snakeHead.cell.x = MAX_GRID_CELLS - 1;
-				if (snakeHead.cell.y < 0) snakeHead.cell.y = 0;
-				else if (snakeHead.cell.y >= MAX_GRID_CELLS) snakeHead.cell.y = MAX_GRID_CELLS - 1;
-	
-				// Update the head segment to the new position
-				UpdateSegment(snakeSegments, 0, snakeHead);
+				if (player.segments[0].x < 0) player.segments[0].x = 0;
+				else if (player.segments[0].x >= MAX_GRID_CELLS) player.segments[0].x = MAX_GRID_CELLS - 1;
+				if (player.segments[0].y < 0) player.segments[0].y = 0;
+				else if (player.segments[0].y >= MAX_GRID_CELLS) player.segments[0].y = MAX_GRID_CELLS - 1;
 			}
 		}
 
@@ -255,7 +233,7 @@ int main ()
 					ClearBackground(BLACK);
 
 					// Drawing the grid and playable area
-					DrawRectangle(miniScreenStartX, miniScreenStartY, miniScreenSize, miniScreenSize, RAYWHITE);
+					DrawRectangle(miniScreenStartX, miniScreenStartY, screenHeight, screenHeight, RAYWHITE);
 					
 					for (int y = 0; y <= MAX_GRID_CELLS; y++)
 					{
@@ -270,10 +248,12 @@ int main ()
 					DrawCircle(miniScreenStartX + fruit.cell.x*gridCellSize + gridCellSize/2, miniScreenStartY + fruit.cell.y*gridCellSize + gridCellSize/2, fruit.size, fruit.color);
 
 					// Snake
-					for (int i = 0; i < snakeSegments->size; i++)
+					// Draw the head one color
+					DrawRectangle(miniScreenStartX + player.segments[0].x*gridCellSize, miniScreenStartY + player.segments[0].y*gridCellSize, gridCellSize, gridCellSize, player.headColor);
+					// Draw the rest another color
+					for (int i = 1; i < player.length; i++)
 					{
-						PlayerData segment = GetSegment(snakeSegments, i);
-						DrawRectangle(miniScreenStartX + segment.cell.x*gridCellSize, miniScreenStartY + segment.cell.y*gridCellSize, segment.size, segment.size, GREEN);
+						DrawRectangle(miniScreenStartX + player.segments[i].x*gridCellSize, miniScreenStartY + player.segments[i].y*gridCellSize, gridCellSize, gridCellSize, player.bodyColor);
 					}
 					break;
 
@@ -294,62 +274,4 @@ int main ()
 	// destroy the window and cleanup the OpenGL context
 	CloseWindow();
 	return 0;
-}
-
-void InitSnakeArray(snake_array** arr_ptr)
-{
-	snake_array *container;
-	container = (snake_array*)malloc(sizeof(snake_array));
-	if (!container) {
-		printf("Memory allocation failed for snake_array\n");
-		exit(0);
-	}
-
-	container->size = 0;
-	container->capacity = 4; // initial capacity
-	container->array = (PlayerData*)malloc(container->capacity * sizeof(PlayerData));
-	if (!container->array) {
-		printf("Memory allocation failed for PlayerData array\n");
-		exit(0);
-	}
-	*arr_ptr = container;
-}
-
-void FreeSnakeArray(snake_array* container)
-{
-	free(container->array);
-	free(container);
-}
-
-void InsertSegment(snake_array* container, PlayerData data)
-{
-	if (container->size == container->capacity) {
-		PlayerData* temp = container->array;
-		container->capacity *= 2;
-		container->array = (PlayerData*)realloc(container->array, container->capacity * sizeof(PlayerData));
-		if (!container->array) {
-			printf("Memory reallocation failed for PlayerData array\n");
-			container->array = temp;
-			return;
-		}
-	}
-	container->array[container->size++] = data;
-}
-
-void UpdateSegment(snake_array* container, int index, PlayerData data)
-{
-	if (index < 0 || index >= container->size) {
-		printf("Index out of bounds\n");
-		exit(0);
-	}
-	container->array[index] = data;
-}
-
-PlayerData GetSegment(snake_array* container, int index)
-{
-	if (index < 0 || index >= container->size) {
-		printf("Index out of bounds\n");
-		exit(0);
-	}
-	return container->array[index];
 }
