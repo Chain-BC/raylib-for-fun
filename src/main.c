@@ -2,13 +2,13 @@
 #include "raymath.h"
 #include <math.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <stdlib.h>
-
-#include "resource_dir.h"	// utility header for SearchAndSetResourceDir
 
 #define MAX_GRID_CELLS 25
 #define MAX_SNAKE_SIZE MAX_GRID_CELLS * MAX_GRID_CELLS
+#define PLAY_MSG "PRESS SPACE TO PLAY!"
+#define GAMEOVER_MSG "GAME OVER!"
+#define BACKTOMENU_MSG "PRESS SPACE TO RETURN TO THE MAIN MENU"
 
 // Types and Structures Definition
 typedef enum GameScreen {LOGO = 0, TITLE, GAMEPLAY, GAMEOVER} GameScreen;
@@ -23,7 +23,7 @@ typedef struct {
 	Point segments[MAX_SNAKE_SIZE];
 	int length;
 	int segmentSize;
-	Color headColor;
+	//Color headColor;
 	Color bodyColor;
 } Snake;
 
@@ -65,7 +65,7 @@ int main ()
 	// For the "snake"
 	Snake player = { 0 };
 	player.segments[0] = (Point){ 2, 2 };
-	player.headColor = DARKGREEN;
+	//player.headColor = DARKGREEN;
 	player.bodyColor = GREEN;
 	player.segmentSize = gridCellSize;
 	player.length = 1;
@@ -74,6 +74,7 @@ int main ()
 	float speedVariable = 0.0f; // subtracted from speed to make the snake go faster over time
 	float movingDirection = 1.0f;
 	Direction lastDirection = RIGHT;
+	Direction currentDirection = RIGHT;
 	bool hasMoved = false;
 
 	// For the fruit
@@ -81,9 +82,6 @@ int main ()
 	fruit.cell = (Point){ GetRandomValue(0, MAX_GRID_CELLS - 1), GetRandomValue(0, MAX_GRID_CELLS - 1)};
 	fruit.color = RED;
 	fruit.size = gridCellSize/3;
-
-	// Utility function from resource_dir.h to find the resources folder and set it as the current working directory so we can load from it
-	SearchAndSetResourceDir("resources");
 	
 	// game loop
 	while (!WindowShouldClose())		// run the loop until the user presses ESCAPE or presses the Close button on the window
@@ -138,22 +136,22 @@ int main ()
 			if ((IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)) && lastDirection != RIGHT)
 			{
 				movingDirection = -1.0f;
-				lastDirection = LEFT;
+				currentDirection = LEFT;
 			}
 			else if ((IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) && lastDirection != LEFT)
 			{
 				movingDirection = 1.0f;
-				lastDirection = RIGHT;
+				currentDirection = RIGHT;
 			}
 			else if ((IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) && lastDirection != DOWN)
 			{
 				movingDirection = -1.0f;
-				lastDirection = UP;
+				currentDirection = UP;
 			}
 			else if ((IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) && lastDirection != UP)
 			{
 				movingDirection = 1.0f;
-				lastDirection = DOWN;
+				currentDirection = DOWN;
 			}
 
 			// For handling new position of the head segment
@@ -171,7 +169,7 @@ int main ()
 							fruit.cell.x = GetRandomValue(0, MAX_GRID_CELLS - 1);
 							fruit.cell.y = GetRandomValue(0, MAX_GRID_CELLS - 1);
 							i = -1; // Reset the loop to check again
-						}
+						} 
 					}
 					speedVariable += 0.15f;
 	
@@ -188,14 +186,16 @@ int main ()
 				}
 
 				// Move the head segment based on the last direction
-				if (lastDirection == RIGHT || lastDirection == LEFT)
+				if (currentDirection == RIGHT || currentDirection == LEFT)
 				{
 					player.segments[0].x += movingDirection;
+					lastDirection = currentDirection;
 					frameTimeCount = 0;
 				}
-				if (lastDirection == UP || lastDirection == DOWN)
+				if (currentDirection == UP || currentDirection == DOWN)
 				{
 					player.segments[0].y += movingDirection;
+					lastDirection = currentDirection;
 					frameTimeCount = 0;
 				}
 
@@ -226,14 +226,14 @@ int main ()
 				
 				case TITLE:
 					DrawRectangle(screenWidth/10, screenHeight/10, screenWidth * 4/5, screenHeight * 4/5, BLACK);
-					DrawText("PRESS SPACE TO PLAY!", screenWidth/2, screenHeight/2, 1, RAYWHITE);
+					DrawText(PLAY_MSG, screenWidth/2 - MeasureText(PLAY_MSG, 100) / 2, screenHeight/2, 100, RAYWHITE);
 					break;
 
 				case GAMEPLAY:
 					ClearBackground(BLACK);
 
 					// Drawing the grid and playable area
-					DrawRectangle(miniScreenStartX, miniScreenStartY, screenHeight, screenHeight, RAYWHITE);
+					DrawRectangle(miniScreenStartX, miniScreenStartY, ceil(screenHeight / MAX_GRID_CELLS) * MAX_GRID_CELLS, ceil(screenHeight / MAX_GRID_CELLS) * MAX_GRID_CELLS, RAYWHITE);
 					
 					for (int y = 0; y <= MAX_GRID_CELLS; y++)
 					{
@@ -249,16 +249,18 @@ int main ()
 
 					// Snake
 					// Draw the head one color
-					DrawRectangle(miniScreenStartX + player.segments[0].x*gridCellSize, miniScreenStartY + player.segments[0].y*gridCellSize, gridCellSize, gridCellSize, player.headColor);
+					//DrawRectangle(miniScreenStartX + player.segments[0].x*gridCellSize, miniScreenStartY + player.segments[0].y*gridCellSize, gridCellSize, gridCellSize, player.headColor);
 					// Draw the rest another color
-					for (int i = 1; i < player.length; i++)
+					for (int i = 0; i < player.length; i++)
 					{
 						DrawRectangle(miniScreenStartX + player.segments[i].x*gridCellSize, miniScreenStartY + player.segments[i].y*gridCellSize, gridCellSize, gridCellSize, player.bodyColor);
 					}
 					break;
 
 				case GAMEOVER:
-
+					DrawRectangle(screenWidth/10, screenHeight/10, screenWidth * 4/5, screenHeight * 4/5, BLACK);
+					DrawText(GAMEOVER_MSG, screenWidth/2, screenHeight/2, 5, RAYWHITE);
+					break;
 					break;
 				default: break;
 			}
@@ -266,10 +268,6 @@ int main ()
 		// end the frame and get ready for the next one  (display frame, poll input, etc...)
 		EndDrawing();
 	}
-
-	// cleanup
-	// unload our texture so it can be cleaned up
-	//UnloadTexture(wabbit);
 
 	// destroy the window and cleanup the OpenGL context
 	CloseWindow();
