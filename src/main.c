@@ -23,7 +23,7 @@ typedef struct {
 	Point segments[MAX_SNAKE_SIZE];
 	int length;
 	int segmentSize;
-	//Color headColor;
+	Color headColor;
 	Color bodyColor;
 } Snake;
 
@@ -32,6 +32,9 @@ typedef struct {
 	Color color;
 	int size;
 } FruitData;
+
+// Function Definitions
+void ResetSnake(Snake *CurrentSnake, Point SpawnPos);
 
 int main ()
 {
@@ -56,6 +59,7 @@ int main ()
 	int miniScreenStartX = screenWidth/2 - screenHeight/2;
 	int miniScreenStartY = screenHeight/2 - screenHeight/2;
 	const int gridCellSize = screenHeight / MAX_GRID_CELLS;
+	int miniScreenLength = ceil(screenHeight / MAX_GRID_CELLS) * MAX_GRID_CELLS;
 
 	GameScreen currentScreen = LOGO;
 	int frameCount = 0;
@@ -65,7 +69,7 @@ int main ()
 	// For the "snake"
 	Snake player = { 0 };
 	player.segments[0] = (Point){ 2, 2 };
-	//player.headColor = DARKGREEN;
+	player.headColor = DARKGREEN;
 	player.bodyColor = GREEN;
 	player.segmentSize = gridCellSize;
 	player.length = 1;
@@ -98,6 +102,7 @@ int main ()
 				if (frameCount > 120)
 				{
 					currentScreen = TITLE;
+					frameCount = 0;
 				}
 				break;
 
@@ -113,13 +118,22 @@ int main ()
 				{
 					currentScreen = GAMEOVER;
 					frameTimeCount = 0;
+					ResetSnake(&player, (Point){2, 2});
+					currentDirection = RIGHT;
+					lastDirection = RIGHT;
+					movingDirection = 1.0f;
+					speedVariable = 0.0f;
+					fruit.cell = (Point){ GetRandomValue(0, MAX_GRID_CELLS - 1), GetRandomValue(0, MAX_GRID_CELLS - 1)};
 				}
 				break;
 
 			case GAMEOVER:
-				if (IsKeyPressed(KEY_SPACE)) 
+				frameCount++;
+				if (frameCount > 90) 
 				{
 					currentScreen = TITLE;
+					gameoverTriggered = false;
+					frameCount = 0;
 				}
 				
 			default: break;
@@ -133,22 +147,22 @@ int main ()
 			frameTimeCount += GetFrameTime() * 60;
 
 			// For detecting input
-			if ((IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)) && lastDirection != RIGHT)
+			if ((IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A)) && lastDirection != RIGHT)
 			{
 				movingDirection = -1.0f;
 				currentDirection = LEFT;
 			}
-			else if ((IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) && lastDirection != LEFT)
+			else if ((IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) && lastDirection != LEFT)
 			{
 				movingDirection = 1.0f;
 				currentDirection = RIGHT;
 			}
-			else if ((IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) && lastDirection != DOWN)
+			else if ((IsKeyDown(KEY_UP) || IsKeyDown(KEY_W)) && lastDirection != DOWN)
 			{
 				movingDirection = -1.0f;
 				currentDirection = UP;
 			}
-			else if ((IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) && lastDirection != UP)
+			else if ((IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S)) && lastDirection != UP)
 			{
 				movingDirection = 1.0f;
 				currentDirection = DOWN;
@@ -198,12 +212,26 @@ int main ()
 					lastDirection = currentDirection;
 					frameTimeCount = 0;
 				}
+				
+			}
 
-				// No deaths yet
-				if (player.segments[0].x < 0) player.segments[0].x = 0;
-				else if (player.segments[0].x >= MAX_GRID_CELLS) player.segments[0].x = MAX_GRID_CELLS - 1;
-				if (player.segments[0].y < 0) player.segments[0].y = 0;
-				else if (player.segments[0].y >= MAX_GRID_CELLS) player.segments[0].y = MAX_GRID_CELLS - 1;
+			// Handle death on hitting a wall
+			if (player.segments[0].x < 0 || player.segments[0].x >= MAX_GRID_CELLS) {
+				gameoverTriggered = true;
+			}
+			if (player.segments[0].y < 0 || player.segments[0].y >= MAX_GRID_CELLS) {
+				gameoverTriggered = true;
+			}
+			// Handle snake death on hitting itself
+			for (int i = 1; i < player.length; i++) {
+				if (player.segments[0].x == player.segments[i].x && player.segments[0].y == player.segments[i].y) {
+					gameoverTriggered = true;
+					break;
+				}
+			}
+
+			if (gameoverTriggered) {
+				continue;
 			}
 		}
 
@@ -213,7 +241,8 @@ int main ()
 		BeginDrawing();
 
 			// Setup the back buffer for drawing (clear color and depth buffers)
-			ClearBackground(RAYWHITE);
+			ClearBackground(BLACK);
+			DrawRectangle(miniScreenStartX, miniScreenStartY, miniScreenLength, miniScreenLength, RAYWHITE);
 
 			// For handling gameplay and logic
 			switch (currentScreen)
@@ -225,16 +254,11 @@ int main ()
 					break;
 				
 				case TITLE:
-					DrawRectangle(screenWidth/10, screenHeight/10, screenWidth * 4/5, screenHeight * 4/5, BLACK);
-					DrawText(PLAY_MSG, screenWidth/2 - MeasureText(PLAY_MSG, 100) / 2, screenHeight/2, 100, RAYWHITE);
+					DrawText(PLAY_MSG, screenWidth/2 - MeasureText(PLAY_MSG, 100) / 2, screenHeight/2 - 50, 100, BLACK);
 					break;
 
 				case GAMEPLAY:
-					ClearBackground(BLACK);
-
-					// Drawing the grid and playable area
-					DrawRectangle(miniScreenStartX, miniScreenStartY, ceil(screenHeight / MAX_GRID_CELLS) * MAX_GRID_CELLS, ceil(screenHeight / MAX_GRID_CELLS) * MAX_GRID_CELLS, RAYWHITE);
-					
+				
 					for (int y = 0; y <= MAX_GRID_CELLS; y++)
 					{
 						DrawLine(miniScreenStartX, miniScreenStartY + y*gridCellSize, miniScreenStartX + MAX_GRID_CELLS*gridCellSize, miniScreenStartY + y*gridCellSize, LIGHTGRAY);
@@ -249,18 +273,16 @@ int main ()
 
 					// Snake
 					// Draw the head one color
-					//DrawRectangle(miniScreenStartX + player.segments[0].x*gridCellSize, miniScreenStartY + player.segments[0].y*gridCellSize, gridCellSize, gridCellSize, player.headColor);
+					DrawRectangle(miniScreenStartX + player.segments[0].x*gridCellSize, miniScreenStartY + player.segments[0].y*gridCellSize, gridCellSize, gridCellSize, player.headColor);
 					// Draw the rest another color
-					for (int i = 0; i < player.length; i++)
+					for (int i = 1; i < player.length; i++)
 					{
 						DrawRectangle(miniScreenStartX + player.segments[i].x*gridCellSize, miniScreenStartY + player.segments[i].y*gridCellSize, gridCellSize, gridCellSize, player.bodyColor);
 					}
 					break;
 
 				case GAMEOVER:
-					DrawRectangle(screenWidth/10, screenHeight/10, screenWidth * 4/5, screenHeight * 4/5, BLACK);
-					DrawText(GAMEOVER_MSG, screenWidth/2, screenHeight/2, 5, RAYWHITE);
-					break;
+					DrawText(GAMEOVER_MSG, screenWidth/2 - MeasureText(GAMEOVER_MSG, 100) / 2, screenHeight/2 - 50, 100, BLACK);
 					break;
 				default: break;
 			}
@@ -272,4 +294,11 @@ int main ()
 	// destroy the window and cleanup the OpenGL context
 	CloseWindow();
 	return 0;
+}
+
+void ResetSnake(Snake *CurrentSnake, Point SpawnPos) 
+{
+	CurrentSnake->segments[0] = SpawnPos;
+	CurrentSnake->length = 1;
+
 }
